@@ -18,6 +18,8 @@ interface StoreApi extends Data {
   savePlayer(p: Player): void;
   removePlayer(id: string): void;
   saveMatch(m: Match): void;
+  /** Teil-Update auf Basis des neuesten Stands (sicher direkt nach appendEvents) */
+  patchMatch(id: string, patch: Partial<Match>): void;
   deleteMatch(id: string): void;
   saveTemplate(t: Template): void;
   deleteTemplate(id: string): void;
@@ -99,6 +101,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       else remove('players', id);
     },
     saveMatch: (m) => upsert('matches', m),
+    patchMatch: (id, patch) => upsert('matches', { ...getMatch(id), ...patch }),
     deleteMatch: (id) => remove('matches', id),
     saveTemplate: (t) => upsert('templates', t),
     deleteTemplate: (id) => remove('templates', id),

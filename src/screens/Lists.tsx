@@ -122,6 +122,20 @@ export function SettingsScreen() {
               onChange={(v) => saveSettings({ theme: v })}
             />
           </div>
+          <div className="field">
+            <span>Wechsel im Spiel</span>
+            <Seg
+              options={[
+                { value: 'prepare', label: 'Vorbereiten' },
+                { value: 'instant', label: 'Sofort' },
+              ]}
+              value={settings.subMode}
+              onChange={(v) => saveSettings({ subMode: v })}
+            />
+            <small className="muted">
+              Vorbereiten: Paare antippen, dann mit einem Knopf „Wechsel umsetzen“. Sofort: jeder Wechsel gilt direkt.
+            </small>
+          </div>
         </div>
 
         {templates.length > 0 && (

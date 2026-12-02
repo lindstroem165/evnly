@@ -129,3 +129,41 @@ export function goalieChangeEvents(state: MatchState, newGk: Id): EventBody[] {
   ev.push({ type: 'sub', slot: GK_SLOT, inId: newGk, outId: cur });
   return ev;
 }
+
+/**
+ * Vorbereiteten Wechsel hinzufügen. Wer schon in einem anderen vorbereiteten
+ * Wechsel steckt, wird dort herausgenommen (neues Paar ersetzt altes).
+ */
+export function addPending(pending: PlanSwap[], swap: PlanSwap): PlanSwap[] {
+  const involved = (s: PlanSwap) =>
+    s.inId === swap.inId ||
+    (swap.outId !== null && s.outId === swap.outId) ||
+    (swap.outId === null && s.outId === null && s.slot === swap.slot);
+  return [...pending.filter((s) => !involved(s)), swap];
+}
+
+export function removePending(pending: PlanSwap[], inId: string): PlanSwap[] {
+  return pending.filter((s) => s.inId !== inId);
+}
+
+/** Nur die vorbereiteten Wechsel, die im aktuellen Zustand noch möglich sind. */
+export function validPending(pending: PlanSwap[] | undefined, state: MatchState): PlanSwap[] {
+  const P = state.players;
+  return (pending ?? []).filter((s) => {
+    if (P[s.inId]?.status !== 'bench') return false;
+    if (s.outId === null) return !!s.slot && state.lineup[s.slot] === null;
+    const out = P[s.outId]?.status;
+    return out === 'field' || out === 'gk';
+  });
+}
+
+/** Vorbereitete Wechsel → Events (in einer Gruppe auszuführen). */
+export function pendingToEvents(pending: PlanSwap[] | undefined, state: MatchState): EventBody[] {
+  const valid = validPending(pending, state);
+  return valid.map((s) => ({
+    type: 'sub' as const,
+    slot: s.outId ? state.players[s.outId].slot! : s.slot!,
+    inId: s.inId,
+    outId: s.outId,
+  }));
+}

@@ -2,8 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { dueEntry, nextEntry, replan, sortEntries } from '../domain/plan';
 import { matchTitle } from '../domain/report';
 import { computeState, formatClock, light, MatchState, minutes, PlayerStats } from '../domain/state';
-import { goalieChangeEvents, resolveEntry, ResolvedEntry, suggestSwaps, toEvents } from '../domain/suggest';
-import { DEFAULT_PLAN_CONFIG, EventBody, GK_SLOT, Id, Match, Player, Slot } from '../domain/types';
+import {
+  addPending,
+  goalieChangeEvents,
+  pendingToEvents,
+  removePending,
+  resolveEntry,
+  ResolvedEntry,
+  suggestSwaps,
+  toEvents,
+  validPending,
+} from '../domain/suggest';
+import { DEFAULT_PLAN_CONFIG, EventBody, GK_SLOT, Id, Match, Player, PlanSwap, Slot } from '../domain/types';
 import { useWakeLock, vibrate } from '../hooks/useWakeLock';
 import { useNow, useStore } from '../store';
 import { Sheet } from '../ui/components';
@@ -16,7 +26,7 @@ const TOAST_MS = 7000;
 
 export function Live({ match }: { match: Match }) {
   const store = useStore();
-  const { playersById: P, appendEvents, undo, patchEvent, saveMatch, settings, saveSettings } = store;
+  const { playersById: P, appendEvents, undo, patchEvent, saveMatch, patchMatch, settings, saveSettings } = store;
   const now = useNow(250);
   const st = computeState(match, now);
   const H = match.format.halfMinutes;
@@ -24,7 +34,13 @@ export function Live({ match }: { match: Match }) {
   useWakeLock(st.phase !== 'ended');
 
   const [sel, setSel] = useState<Id | null>(null);
-  const [toast, setToast] = useState<{ label: string; key: number; info?: boolean } | null>(null);
+  const [toast, setToast] = useState<{
+    label: string;
+    key: number;
+    info?: boolean;
+    /** bei Rückgängig wieder als Vorbereitung herstellen */
+    restore?: PlanSwap[];
+  } | null>(null);
   const [scorerFor, setScorerFor] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
@@ -46,17 +62,18 @@ export function Live({ match }: { match: Match }) {
     return () => clearTimeout(t);
   }, [scorerFor]);
 
-  const act = (bodies: EventBody[], label: string | null) => {
+  const act = (bodies: EventBody[], label: string | null, restore?: PlanSwap[]) => {
     if (!bodies.length) return [];
     const evs = appendEvents(match.id, bodies);
     setSel(null);
     setSuggestion(null);
-    if (label) setToast({ label, key: Date.now() });
+    if (label) setToast({ label, key: Date.now(), restore });
     vibrate(25);
     return evs;
   };
   const doUndo = () => {
     const removed = undo(match.id);
+    if (toast?.restore) patchMatch(match.id, { pending: toast.restore });
     if (removed.some((e) => e.id === scorerFor)) setScorerFor(null);
     setToast(null);
     setSel(null);
@@ -75,6 +92,30 @@ export function Live({ match }: { match: Match }) {
   }, [dueKey]);
   const next = !due ? nextEntry(match.plan, st) : null;
 
+  // ---------- Vorbereitete Wechsel ----------
+  const prepare = settings.subMode !== 'instant';
+  const pending = validPending(match.pending, st);
+  const pendingIn = new Map(pending.map((s) => [s.inId, s.outId]));
+  const pendingOut = new Map(pending.filter((s) => s.outId).map((s) => [s.outId!, s.inId]));
+  const setPending = (p: PlanSwap[]) => patchMatch(match.id, { pending: p });
+  /** Bank ↔ Feld: vormerken oder (Einstellung) sofort ausführen */
+  const sub = (swap: PlanSwap, slot: string) => {
+    if (!prepare)
+      return act(
+        [{ type: 'sub', slot, inId: swap.inId, outId: swap.outId }],
+        `${name(swap.inId)} ⇄ ${swap.outId ? name(swap.outId) : 'frei'}`,
+      );
+    setPending(addPending(pending, swap));
+    setSel(null);
+    vibrate(15);
+  };
+  const runPending = () => {
+    const evs = pendingToEvents(pending, st);
+    if (!evs.length) return setPending([]);
+    act(evs, evs.length === 1 ? 'Wechsel umgesetzt' : `${evs.length} Wechsel umgesetzt`, pending);
+    patchMatch(match.id, { pending: [] });
+  };
+
   // ---------- Tippen: Bank ↔ Feld ----------
   const tapPlayer = (id: Id) => {
     if (!sel) return setSel(id);
@@ -82,10 +123,8 @@ export function Live({ match }: { match: Match }) {
     const a = st.players[sel];
     const b = st.players[id];
     const onPitch = (p: PlayerStats) => p.status === 'field' || p.status === 'gk';
-    if (a.status === 'bench' && onPitch(b))
-      act([{ type: 'sub', slot: b.slot!, inId: a.id, outId: b.id }], `${name(a.id)} ⇄ ${name(b.id)}`);
-    else if (onPitch(a) && b.status === 'bench')
-      act([{ type: 'sub', slot: a.slot!, inId: b.id, outId: a.id }], `${name(b.id)} ⇄ ${name(a.id)}`);
+    if (a.status === 'bench' && onPitch(b)) sub({ inId: a.id, outId: b.id }, b.slot!);
+    else if (onPitch(a) && b.status === 'bench') sub({ inId: b.id, outId: a.id }, a.slot!);
     else if (onPitch(a) && onPitch(b))
       act([{ type: 'swap', a: a.id, b: b.id }], `Positionstausch ${name(a.id)} ⇄ ${name(b.id)}`);
     else setSel(id);
@@ -94,6 +133,7 @@ export function Live({ match }: { match: Match }) {
     if (!sel) return;
     const p = st.players[sel];
     if (p.status === 'out') return;
+    if (p.status === 'bench') return sub({ inId: sel, outId: null, slot: slot.id }, slot.id);
     act([{ type: 'sub', slot: slot.id, inId: sel, outId: null }], `${name(sel)} → ${slot.label}`);
   };
 
@@ -149,7 +189,7 @@ export function Live({ match }: { match: Match }) {
   const marks = sortEntries(match.plan?.entries ?? []).filter((e) => e.half === st.half && e.atMin > 0);
 
   return (
-    <div className="screen live">
+    <div className={`screen live ${pending.length ? 'has-pending' : ''}`}>
       <header className="scoreboard">
         <div className="sb-card">
           <div className="sb-top">
@@ -302,11 +342,23 @@ export function Live({ match }: { match: Match }) {
             if (!pid)
               return (
                 <button className={`tile empty ${sel ? 'target' : ''}`} onClick={() => tapEmpty(slot)}>
-                  <span className="tile-name">frei</span>
+                  <span className="tile-name">
+                    {pending.find((s) => s.slot === slot.id && !s.outId)
+                      ? `▲ ${name(pending.find((s) => s.slot === slot.id && !s.outId)!.inId)}`
+                      : 'frei'}
+                  </span>
                   <span className="tile-sub">{slot.label}</span>
                 </button>
               );
-            return <PlayerTile p={st.players[pid]} player={P[pid]} sel={sel} onTap={tapPlayer} />;
+            return (
+              <PlayerTile
+                p={st.players[pid]}
+                player={P[pid]}
+                sel={sel}
+                onTap={tapPlayer}
+                pending={pendingOut.has(pid) ? { dir: 'out', partner: name(pendingOut.get(pid)) } : undefined}
+              />
+            );
           }}
         />
 
@@ -315,7 +367,14 @@ export function Live({ match }: { match: Match }) {
         </h3>
         <div className="bench">
           {bench.map((p) => (
-            <PlayerTile key={p.id} p={p} player={P[p.id]} sel={sel} onTap={tapPlayer} />
+            <PlayerTile
+              key={p.id}
+              p={p}
+              player={P[p.id]}
+              sel={sel}
+              onTap={tapPlayer}
+              pending={pendingIn.has(p.id) ? { dir: 'in', partner: name(pendingIn.get(p.id)) || 'frei' } : undefined}
+            />
           ))}
           {bench.length === 0 && <p className="muted">Niemand auf der Bank.</p>}
         </div>
@@ -335,17 +394,41 @@ export function Live({ match }: { match: Match }) {
         </p>
       </main>
 
-      {/* Rückgängig */}
-      {toast && (
-        <div className="toast" key={toast.key}>
-          <span className="grow">{toast.label}</span>
-          {!toast.info && (
-            <button className="btn btn-undo" onClick={doUndo}>
-              <Icon name="undo" /> Rückgängig
+      {/* Rückgängig + vorbereitete Wechsel, über der unteren Leiste gestapelt */}
+      <div className="dock-stack">
+        {toast && (
+          <div className="toast" key={toast.key}>
+            <span className="grow">{toast.label}</span>
+            {!toast.info && (
+              <button className="btn btn-undo" onClick={doUndo}>
+                <Icon name="undo" /> Rückgängig
+              </button>
+            )}
+          </div>
+        )}
+        {pending.length > 0 && st.phase !== 'ended' && (
+          <div className="pending">
+            <div className="pending-list">
+              {pending.map((s) => (
+                <button
+                  key={s.inId}
+                  className="pending-chip"
+                  onClick={() => setPending(removePending(pending, s.inId))}
+                  aria-label={`Vorbereitung ${name(s.inId)} entfernen`}
+                >
+                  <span className="in">▲ {name(s.inId)}</span>
+                  <span className="out">▼ {s.outId ? name(s.outId) : 'frei'}</span>
+                  <Icon name="close" size={16} />
+                </button>
+              ))}
+            </div>
+            <button className="btn btn-primary btn-xl" onClick={runPending}>
+              <Icon name="swap" stroke={2.6} />
+              {pending.length === 1 ? 'Wechsel umsetzen' : `${pending.length} Wechsel umsetzen`}
             </button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {/* Untere Leiste: Aktionen für Auswahl oder Standardaktionen */}
       <footer className="bottombar">
@@ -354,7 +437,9 @@ export function Live({ match }: { match: Match }) {
             <div className="sel-hint">
               <b>{name(selP.id)}</b> –{' '}
               {selP.status === 'bench'
-                ? 'jetzt Spieler auf dem Feld antippen'
+                ? prepare
+                  ? 'Spieler auf dem Feld antippen – Wechsel wird vorbereitet'
+                  : 'jetzt Spieler auf dem Feld antippen'
                 : selP.status === 'out'
                   ? 'nicht verfügbar'
                   : 'Bankspieler antippen (oder Feldspieler = Positionstausch)'}
@@ -492,6 +577,9 @@ export function Live({ match }: { match: Match }) {
               <Icon name="edit" /> Vorbereitung bearbeiten
             </button>
           )}
+          <button className="btn" onClick={() => saveSettings({ subMode: prepare ? 'instant' : 'prepare' })}>
+            <Icon name="swap" /> {prepare ? 'Wechsel sofort ausführen' : 'Wechsel erst vorbereiten'}
+          </button>
           <button className="btn" onClick={() => saveSettings({ theme: settings.theme === 'sun' ? 'dark' : 'sun' })}>
             <Icon name={settings.theme === 'sun' ? 'moon' : 'sun'} />
             {settings.theme === 'sun' ? 'Dunkles Design' : 'Sonnenmodus (mehr Kontrast)'}
@@ -564,11 +652,14 @@ function PlayerTile({
   player,
   sel,
   onTap,
+  pending,
 }: {
   p: PlayerStats;
   player?: Player;
   sel: Id | null;
   onTap: (id: Id) => void;
+  /** Teil eines vorbereiteten Wechsels */
+  pending?: { dir: 'in' | 'out'; partner: string };
 }) {
   const l = light(p.deltaMs);
   const d = Math.round(p.deltaMs / 60000);
@@ -579,6 +670,7 @@ function PlayerTile({
     p.status === 'out' ? 'off' : '',
     sel === p.id ? 'selected' : '',
     sel && sel !== p.id ? 'dim-target' : '',
+    pending ? `pending-${pending.dir}` : '',
   ].join(' ');
   return (
     <button className={cls} onClick={() => onTap(p.id)}>
@@ -586,6 +678,11 @@ function PlayerTile({
         {player?.number != null && <span className="tile-num">{player.number}</span>}
         {player?.name ?? '?'}
       </span>
+      {pending && (
+        <span className="tile-pending">
+          {pending.dir === 'in' ? `▲ für ${pending.partner}` : `▼ ${pending.partner} kommt`}
+        </span>
+      )}
       <span className="tile-stats">
         <span className="tile-min">{minutes(p.totalMs)}′</span>
         {p.status === 'gk' ? (

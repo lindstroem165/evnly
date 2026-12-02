@@ -126,6 +126,8 @@ export interface Match {
   /** Startaufstellung: slotId → Spieler */
   lineup: Record<string, Id | null>;
   plan?: Plan | null;
+  /** vorbereitete, noch nicht ausgeführte Wechsel */
+  pending?: PlanSwap[];
   status: MatchStatus;
   events: MatchEvent[];
 }

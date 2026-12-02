@@ -1282,15 +1282,95 @@ input:focus,
   color: var(--muted);
 }
 
-/* ---------- Toast ---------- */
-.toast {
+/* ---------- Toast & vorbereitete Wechsel (gestapelt über der Leiste) ---------- */
+.dock-stack {
   position: fixed;
   left: 14px;
   right: 14px;
-  bottom: calc(100px + env(safe-area-inset-bottom));
+  bottom: calc(96px + env(safe-area-inset-bottom));
   z-index: 30;
   max-width: 612px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.dock-stack > * {
+  pointer-events: auto;
+}
+.has-pending .live-main {
+  padding-bottom: calc(330px + env(safe-area-inset-bottom));
+}
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow), var(--glow);
+  animation: up 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.pending-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pending-chip {
+  flex-shrink: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+}
+.pending-chip .in {
+  color: var(--green);
+}
+.pending-chip .out {
+  color: var(--red);
+}
+.pending-chip .icon {
+  color: var(--muted);
+}
+.tile.pending-in,
+.tile.pending-out {
+  border-width: 2px;
+  border-style: dashed;
+}
+.tile.pending-in {
+  border-color: var(--green);
+}
+.tile.pending-out {
+  border-color: var(--red);
+}
+.tile-pending {
+  font-size: 13px;
+  font-weight: 800;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pending-in .tile-pending {
+  color: var(--green);
+}
+.pending-out .tile-pending {
+  color: var(--red);
+}
+.toast {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;

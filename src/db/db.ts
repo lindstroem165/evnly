@@ -4,10 +4,12 @@ import type { Match, Player, Template } from '../domain/types';
 export interface Settings {
   teamName: string;
   theme: 'dark' | 'sun';
+  /** Wechsel erst vorbereiten und gesammelt umsetzen (Standard) oder sofort */
+  subMode: 'prepare' | 'instant';
   lastTemplateId?: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { teamName: 'Wir', theme: 'dark' };
+export const DEFAULT_SETTINGS: Settings = { teamName: 'Wir', theme: 'dark', subMode: 'prepare' };
 
 export interface ExportData {
   app: 'evnly';
