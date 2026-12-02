@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { uid } from '../domain/id';
 import { FIELD_ROLES, Player, Role, ROLE_NAMES } from '../domain/types';
 import { useStore } from '../store';
+import { Icon } from '../ui/Icon';
 import { Header, Sheet } from '../ui/components';
 
 const empty = (): Player => ({ id: uid(), name: '', roles: [], isGoalie: false, createdAt: Date.now() });
@@ -38,14 +39,14 @@ export function Roster() {
       <Header title="Kader" back="" />
       <main className="content stack">
         <button className="btn btn-primary btn-xl" onClick={() => open(null)}>
-          ＋ Kind hinzufügen
+          <Icon name="plus" /> Kind hinzufügen
         </button>
         {list.length === 0 && <p className="muted">Noch niemand im Kader.</p>}
         <ul className="list">
           {list.map((p) => (
             <li key={p.id}>
               <button className="list-item" onClick={() => open(p)}>
-                <span className="num">{p.number ?? '–'}</span>
+                <span className={`jersey ${p.isGoalie ? 'gk' : ''}`}>{p.number ?? p.name.slice(0, 1)}</span>
                 <span className="grow">
                   <b>{p.name}</b>
                   <small>
@@ -54,7 +55,7 @@ export function Roster() {
                       .join(' · ') || 'keine Position'}
                   </small>
                 </span>
-                <span className="chev">›</span>
+                <Icon name="chevron" className="chev" />
               </button>
             </li>
           ))}
@@ -101,7 +102,7 @@ export function Roster() {
                   className={`chip ${edit.isGoalie ? 'on' : ''}`}
                   onClick={() => setEdit({ ...edit, isGoalie: !edit.isGoalie })}
                 >
-                  🧤 Torwart
+                  <Icon name="glove" size={20} /> Torwart
                 </button>
               </div>
             </div>

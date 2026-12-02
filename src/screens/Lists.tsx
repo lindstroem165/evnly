@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { formatDate, matchTitle, scoreText, seasonStats } from '../domain/report';
 import { computeState } from '../domain/state';
 import { useStore } from '../store';
+import { Icon } from '../ui/Icon';
 import { Header, Seg } from '../ui/components';
 import { go } from '../ui/router';
 
@@ -25,7 +26,7 @@ export function History() {
                     <b>{matchTitle(m, settings.teamName)}</b>
                     <small>{formatDate(m.date)}</small>
                   </span>
-                  <span className="chev">›</span>
+                  <Icon name="chevron" className="chev" />
                 </button>
               </li>
             );
@@ -114,8 +115,8 @@ export function SettingsScreen() {
             <span>Design</span>
             <Seg
               options={[
-                { value: 'dark', label: '🌙 Dunkel' },
-                { value: 'sun', label: '☀️ Sonne' },
+                { value: 'dark', label: 'Dunkel' },
+                { value: 'sun', label: 'Sonne (Kontrast)' },
               ]}
               value={settings.theme}
               onChange={(v) => saveSettings({ theme: v })}
@@ -125,7 +126,7 @@ export function SettingsScreen() {
 
         {templates.length > 0 && (
           <div className="card stack">
-            <b>Vorlagen</b>
+            <span className="card-title">Vorlagen</span>
             {templates.map((t) => (
               <div className="row between" key={t.id}>
                 <span>
@@ -140,13 +141,13 @@ export function SettingsScreen() {
         )}
 
         <div className="card stack">
-          <b>Daten sichern</b>
+          <span className="card-title">Daten sichern</span>
           <p className="muted">Alle Daten liegen nur auf diesem Gerät. Ab und zu ein Backup machen!</p>
           <button className="btn" onClick={download}>
-            ⬇ Export (JSON)
+            <Icon name="download" /> Export (JSON)
           </button>
           <button className="btn" onClick={() => fileRef.current?.click()}>
-            ⬆ Import (JSON)
+            <Icon name="upload" /> Import (JSON)
           </button>
           <input
             ref={fileRef}

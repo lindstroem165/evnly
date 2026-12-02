@@ -33,18 +33,23 @@ export async function renderShareImage(
     /* ohne Logo */
   }
 
-  const font = (w: number, px: number) =>
-    `${w} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const font = (w: number, px: number) => `${w} ${px}px "Inter Variable", system-ui, sans-serif`;
+  const display = (px: number) => `italic 800 ${px}px "Barlow Condensed", "Inter Variable", sans-serif`;
+  try {
+    await Promise.all([document.fonts.load(display(100)), document.fonts.load(font(700, 40))]);
+  } catch {
+    /* Systemschrift */
+  }
   g.textAlign = 'center';
   g.fillStyle = '#FFFFFF';
-  g.font = font(700, 48);
-  g.fillText(matchTitle(m, teamName), W / 2, 290, W - 80);
+  g.font = display(64);
+  g.fillText(matchTitle(m, teamName).toUpperCase(), W / 2, 290, W - 80);
   g.fillStyle = '#9FB8AE';
   g.font = font(500, 34);
   g.fillText(formatDate(m.date), W / 2, 345);
 
   g.fillStyle = '#2FD371';
-  g.font = font(900, 220);
+  g.font = display(260);
   g.fillText(scoreText(m, s), W / 2, 580);
 
   let y = 680;

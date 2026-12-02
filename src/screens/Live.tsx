@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { dueEntry, nextEntry, replan } from '../domain/plan';
+import { dueEntry, nextEntry, replan, sortEntries } from '../domain/plan';
 import { matchTitle } from '../domain/report';
 import { computeState, formatClock, light, MatchState, minutes, PlayerStats } from '../domain/state';
 import { goalieChangeEvents, resolveEntry, ResolvedEntry, suggestSwaps, toEvents } from '../domain/suggest';
@@ -7,6 +7,7 @@ import { DEFAULT_PLAN_CONFIG, EventBody, GK_SLOT, Id, Match, Player, Slot } from
 import { useWakeLock, vibrate } from '../hooks/useWakeLock';
 import { useNow, useStore } from '../store';
 import { Sheet } from '../ui/components';
+import { BallIcon, Icon } from '../ui/Icon';
 import { FieldView } from '../ui/field';
 import { PlanEditor } from '../ui/PlanEditor';
 import { go } from '../ui/router';
@@ -126,43 +127,71 @@ export function Live({ match }: { match: Match }) {
   const out = players.filter((p) => p.status === 'out');
   const clockLabel =
     st.phase === 'pre'
-      ? '▶ Anpfiff'
+      ? 'Anpfiff'
       : st.phase === 'running'
-        ? '❚❚ Pause'
+        ? 'Pause'
         : st.phase === 'halftime'
-          ? `▶ ${st.half + 1}. HZ`
+          ? `${st.half + 1}. HZ`
           : st.phase === 'ended'
             ? 'Ende'
-            : '▶ Weiter';
+            : 'Weiter';
+  const pill =
+    st.phase === 'running'
+      ? { cls: 'live', text: 'Live' }
+      : st.phase === 'paused'
+        ? { cls: 'paused', text: 'Pause' }
+        : st.phase === 'halftime'
+          ? { cls: 'paused', text: 'Halbzeit' }
+          : st.phase === 'ended'
+            ? { cls: 'idle', text: 'Abpfiff' }
+            : { cls: 'idle', text: 'Vor dem Spiel' };
+  const progress = Math.min(1, st.halfMs / (H * 60000));
+  const marks = sortEntries(match.plan?.entries ?? []).filter((e) => e.half === st.half && e.atMin > 0);
 
   return (
     <div className="screen live">
       <header className="scoreboard">
-        <div className="sb-score">
-          <span className="sb-team">{settings.teamName}</span>
-          <span className="sb-goals">
-            {st.score.us}:{st.score.them}
-          </span>
-          <span className="sb-team">{match.opponent || 'Gegner'}</span>
-        </div>
-        <div className="sb-clock-row">
-          <div className={`sb-clock ${st.phase !== 'running' ? 'stopped' : ''} ${overtime ? 'over' : ''}`}>
-            <span className="sb-time">{formatClock(st.halfMs)}</span>
-            <span className="sb-half">
-              {st.phase === 'ended'
-                ? 'Spielende'
-                : st.phase === 'halftime'
-                  ? 'Halbzeitpause'
-                  : `${st.half + 1}. HZ${st.phase === 'paused' ? ' · PAUSE' : ''}`}
+        <div className="sb-card">
+          <div className="sb-top">
+            <span className={`pill ${pill.cls}`}>
+              <span className="live-dot" />
+              {pill.text}
+            </span>
+            <span className="pill">
+              {st.phase === 'ended' ? 'Endstand' : `${st.half + 1}. HZ · ${H}′`}
             </span>
           </div>
-          <button
-            className={`btn sb-btn ${st.phase === 'running' ? 'btn-pause' : 'btn-primary'}`}
-            onClick={clockBtn}
-            disabled={st.phase === 'ended'}
-          >
-            {clockLabel}
-          </button>
+          <div className="sb-main">
+            <div className={`sb-clock ${st.phase !== 'running' ? 'stopped' : ''} ${overtime ? 'over' : ''}`}>
+              <span className="sb-time">{formatClock(st.halfMs)}</span>
+            </div>
+            <button
+              className={`btn sb-btn ${st.phase === 'running' ? 'btn-pause' : 'btn-primary'}`}
+              onClick={clockBtn}
+              disabled={st.phase === 'ended'}
+              aria-label={clockLabel}
+            >
+              <Icon name={st.phase === 'running' ? 'pause' : st.phase === 'ended' ? 'flag' : 'play'} size={30} stroke={3} fill={st.phase !== 'running' && st.phase !== 'ended'} />
+              {clockLabel}
+            </button>
+          </div>
+          <div className="sb-score">
+            <span className="sb-team">{settings.teamName}</span>
+            <span className="sb-goals">
+              {st.score.us}:{st.score.them}
+            </span>
+            <span className="sb-team">{match.opponent || 'Gegner'}</span>
+          </div>
+          <div className={`progress ${overtime ? 'over' : ''}`}>
+            <span className="fill" style={{ width: `${progress * 100}%` }} />
+            {marks.map((e) => (
+              <span
+                key={e.id}
+                className={`mark ${st.plan[e.id]?.done || st.plan[e.id]?.skipped ? 'done' : ''}`}
+                style={{ left: `${(e.atMin / H) * 100}%` }}
+              />
+            ))}
+          </div>
         </div>
       </header>
 
@@ -170,9 +199,11 @@ export function Live({ match }: { match: Match }) {
         {/* Banner: Zeit abgelaufen */}
         {overtime && st.phase === 'running' && (
           <div className="banner banner-warn">
-            <b>{H}:00 erreicht</b>
+            <b className="row">
+              <Icon name="clock" /> {H}:00 erreicht
+            </b>
             <button className="btn btn-primary btn-lg" onClick={endHalf}>
-              {isLastHalf ? 'Abpfiff' : 'Halbzeit'}
+              <Icon name="flag" /> {isLastHalf ? 'Abpfiff' : 'Halbzeit'}
             </button>
           </div>
         )}
@@ -180,7 +211,9 @@ export function Live({ match }: { match: Match }) {
         {/* Banner: geplanter Wechsel */}
         {due && resolved && (
           <div className="banner banner-plan">
-            <div className="banner-title">Jetzt wechseln</div>
+            <div className="banner-title">
+              <Icon name="swap" size={26} /> Jetzt wechseln
+            </div>
             <SwapLines r={resolved} name={name} st={st} />
             {resolved.swaps.length === 0 && !resolved.gk && <p>Dieser Wechsel ist nicht mehr nötig.</p>}
             <button
@@ -192,20 +225,20 @@ export function Live({ match }: { match: Match }) {
                 )
               }
             >
-              ✓ Wechsel ausführen
+              <Icon name="check" stroke={3} /> Wechsel ausführen
             </button>
             <div className="row">
               <button
                 className="btn grow"
                 onClick={() => act([{ type: 'plan_snooze', entryId: due.id, minutes: 2 }], 'Wechsel um 2 Min verschoben')}
               >
-                ⏱ später (+2)
+                <Icon name="clock" /> +2 Min
               </button>
               <button
                 className="btn grow"
                 onClick={() => act([{ type: 'plan_skip', entryId: due.id }], 'Wechsel übersprungen')}
               >
-                Überspringen
+                <Icon name="skip" /> Überspringen
               </button>
             </div>
           </div>
@@ -214,13 +247,15 @@ export function Live({ match }: { match: Match }) {
         {/* Banner: Vorschlag auf Wunsch */}
         {!due && suggestion && (
           <div className="banner banner-plan">
-            <div className="banner-title">Vorschlag</div>
+            <div className="banner-title">
+              <Icon name="bulb" size={26} /> Vorschlag
+            </div>
             <SwapLines r={suggestion} name={name} st={st} />
             <button
               className="btn btn-primary btn-xl"
               onClick={() => act(toEvents(resolveEntry({ id: 'x', half: 0, atMin: 0, ...suggestion }, st), st), 'Wechsel ausgeführt')}
             >
-              ✓ Wechsel ausführen
+              <Icon name="check" stroke={3} /> Wechsel ausführen
             </button>
             <button className="btn" onClick={() => setSuggestion(null)}>
               Schließen
@@ -244,7 +279,9 @@ export function Live({ match }: { match: Match }) {
 
         {st.phase === 'ended' && (
           <div className="banner">
-            <div className="banner-title">Abpfiff! {st.score.us}:{st.score.them}</div>
+            <div className="banner-title">
+              <Icon name="flag" size={26} /> Abpfiff! {st.score.us}:{st.score.them}
+            </div>
             <button className="btn btn-primary btn-xl" onClick={() => go(`ergebnis/${match.id}`)}>
               Zur Auswertung
             </button>
@@ -273,8 +310,8 @@ export function Live({ match }: { match: Match }) {
           }}
         />
 
-        <h3>
-          Bank <small>({bench.length}) – wer am wenigsten gespielt hat zuerst</small>
+        <h3 className="section-title">
+          Bank <small>{bench.length} · wenigste Spielzeit zuerst</small>
         </h3>
         <div className="bench">
           {bench.map((p) => (
@@ -285,7 +322,7 @@ export function Live({ match }: { match: Match }) {
 
         {out.length > 0 && (
           <>
-            <h3>Nicht verfügbar</h3>
+            <h3 className="section-title">Nicht verfügbar</h3>
             <div className="bench">
               {out.map((p) => (
                 <PlayerTile key={p.id} p={p} player={P[p.id]} sel={sel} onTap={(id) => setSel(sel === id ? null : id)} />
@@ -304,7 +341,7 @@ export function Live({ match }: { match: Match }) {
           <span className="grow">{toast.label}</span>
           {!toast.info && (
             <button className="btn btn-undo" onClick={doUndo}>
-              ↶ Rückgängig
+              <Icon name="undo" /> Rückgängig
             </button>
           )}
         </div>
@@ -328,7 +365,7 @@ export function Live({ match }: { match: Match }) {
                   className="btn btn-primary grow"
                   onClick={() => act([{ type: 'available', playerId: selP.id }], `${name(selP.id)} wieder da`)}
                 >
-                  ✓ Wieder verfügbar
+                  <Icon name="check" /> Wieder verfügbar
                 </button>
               ) : (
                 <>
@@ -337,35 +374,35 @@ export function Live({ match }: { match: Match }) {
                       className="btn grow"
                       onClick={() => act(goalieChangeEvents(st, selP.id), `${name(selP.id)} ist jetzt TW`)}
                     >
-                      🧤 Ins Tor
+                      <Icon name="glove" /> Ins Tor
                     </button>
                   )}
                   <button
                     className="btn grow"
                     onClick={() => act([{ type: 'unavailable', playerId: selP.id }], `${name(selP.id)} nicht verfügbar`)}
                   >
-                    🚑 Fällt aus
+                    <Icon name="medic" /> Fällt aus
                   </button>
                 </>
               )}
-              <button className="btn" onClick={() => setSel(null)} aria-label="Auswahl aufheben">
-                ✕
+              <button className="btn btn-square" onClick={() => setSel(null)} aria-label="Auswahl aufheben">
+                <Icon name="close" />
               </button>
             </div>
           </div>
         ) : (
           <>
             <button className="btn btn-goal grow" onClick={() => goal('us')} disabled={st.phase === 'ended'}>
-              ⚽ Tor {settings.teamName}
+              <BallIcon /> Tor {settings.teamName}
             </button>
             <button className="btn btn-goal-them grow" onClick={() => goal('them')} disabled={st.phase === 'ended'}>
               Tor Gegner
             </button>
             <button className="btn btn-square" onClick={showSuggestion} aria-label="Wechselvorschlag">
-              💡
+              <Icon name="bulb" />
             </button>
             <button className="btn btn-square" onClick={() => setMenu(true)} aria-label="Menü">
-              ☰
+              <Icon name="menu" />
             </button>
           </>
         )}
@@ -384,7 +421,7 @@ export function Live({ match }: { match: Match }) {
                 onClick={() => {
                   patchEvent(match.id, scorerFor!, { scorerId: p.id });
                   setScorerFor(null);
-                  setToast({ label: `⚽ ${name(p.id)}`, key: Date.now() });
+                  setToast({ label: `Torschütze: ${name(p.id)}`, key: Date.now() });
                 }}
               >
                 <span className="tile-name">{name(p.id)}</span>
@@ -407,7 +444,7 @@ export function Live({ match }: { match: Match }) {
                 endHalf();
               }}
             >
-              {isLastHalf ? '🏁 Abpfiff' : '⏸ Halbzeit'}
+              <Icon name="flag" /> {isLastHalf ? 'Abpfiff' : 'Halbzeit'}
             </button>
           )}
           {st.phase !== 'ended' && st.phase !== 'pre' && !isLastHalf && (
@@ -419,7 +456,7 @@ export function Live({ match }: { match: Match }) {
                 act(Array.from({ length: n }, () => ({ type: 'half_end' as const })), 'Spiel beendet');
               }}
             >
-              🏁 Spiel jetzt beenden
+              <Icon name="flag" /> Spiel jetzt beenden
             </button>
           )}
           {match.plan ? (
@@ -430,7 +467,7 @@ export function Live({ match }: { match: Match }) {
                 setPlanOpen(true);
               }}
             >
-              📋 Wechselplan ansehen / anpassen
+              <Icon name="list" /> Wechselplan ansehen / anpassen
             </button>
           ) : (
             st.phase !== 'ended' && (
@@ -446,20 +483,21 @@ export function Live({ match }: { match: Match }) {
                   setPlanOpen(true);
                 }}
               >
-                📋 Wechselplan ab jetzt erstellen (alle 8 Min)
+                <Icon name="list" /> Wechselplan ab jetzt (alle 8 Min)
               </button>
             )
           )}
           {st.phase === 'pre' && (
             <button className="btn" onClick={() => saveMatch({ ...match, status: 'setup' })}>
-              ✎ Vorbereitung bearbeiten
+              <Icon name="edit" /> Vorbereitung bearbeiten
             </button>
           )}
           <button className="btn" onClick={() => saveSettings({ theme: settings.theme === 'sun' ? 'dark' : 'sun' })}>
-            {settings.theme === 'sun' ? '🌙 Dunkles Design' : '☀️ Sonnenmodus (heller, mehr Kontrast)'}
+            <Icon name={settings.theme === 'sun' ? 'moon' : 'sun'} />
+            {settings.theme === 'sun' ? 'Dunkles Design' : 'Sonnenmodus (mehr Kontrast)'}
           </button>
           <button className="btn" onClick={() => go('')}>
-            ⌂ Startseite (Spiel läuft weiter)
+            <Icon name="home" /> Startseite (Spiel läuft weiter)
           </button>
         </div>
       </Sheet>
@@ -469,7 +507,7 @@ export function Live({ match }: { match: Match }) {
         {match.plan && (
           <div className="stack">
             <button className="btn" onClick={() => saveMatch({ ...match, plan: replan(match, st, P) })}>
-              ↻ Ab jetzt neu berechnen (echte Zeiten)
+              <Icon name="refresh" /> Ab jetzt neu berechnen
             </button>
             <PlanEditor
               match={match}
@@ -495,15 +533,26 @@ function SwapLines({ r, name, st }: { r: ResolvedEntry; name: (id: Id | null) =>
   return (
     <ul className="swaplines">
       {r.gk && (
-        <li>
-          🧤 <b>{name(r.gk)}</b> ins Tor{st.lineup[GK_SLOT] ? <> · {name(st.lineup[GK_SLOT])} raus aus dem Tor</> : null}
+        <li className="gkline">
+          <Icon name="glove" />
+          <span>
+            <b>{name(r.gk)}</b> ins Tor{st.lineup[GK_SLOT] ? <> · {name(st.lineup[GK_SLOT])} raus</> : null}
+          </span>
         </li>
       )}
       {r.swaps.map((s) => (
         <li key={s.inId}>
-          <span className="in">▲ {name(s.inId)}</span>
-          <span className="arrow">⇄</span>
-          <span className="out">▼ {s.outId ? name(s.outId) : 'freie Position'}</span>
+          <span className="in">
+            <Icon name="upload" size={20} stroke={2.8} />
+            <span className="grow">{name(s.inId)}</span>
+          </span>
+          <span className="arrow">
+            <Icon name="swap" size={20} />
+          </span>
+          <span className="out">
+            <span className="grow" style={{ textAlign: 'right' }}>{s.outId ? name(s.outId) : 'frei'}</span>
+            <Icon name="download" size={20} stroke={2.8} />
+          </span>
         </li>
       ))}
     </ul>
@@ -540,9 +589,13 @@ function PlayerTile({
       <span className="tile-stats">
         <span className="tile-min">{minutes(p.totalMs)}′</span>
         {p.status === 'gk' ? (
-          <span className="tile-delta">🧤</span>
+          <span className="tile-delta">
+            <Icon name="glove" size={15} /> TW
+          </span>
         ) : p.status === 'out' ? (
-          <span className="tile-delta">🚑</span>
+          <span className="tile-delta">
+            <Icon name="medic" size={15} />
+          </span>
         ) : (
           <span className="tile-delta">{d === 0 ? '±0' : d > 0 ? `+${d}` : `−${-d}`}</span>
         )}
@@ -570,7 +623,7 @@ function HalftimePanel({
   const max = Math.max(1, ...rows.map((r) => r.totalMs));
   return (
     <div className="card stack halftime">
-      <h2>Halbzeit – Spielzeiten bisher</h2>
+      <h2>Halbzeit · Spielzeiten</h2>
       <ul className="bars">
         {rows.map((r) => (
           <li key={r.id}>
@@ -588,15 +641,15 @@ function HalftimePanel({
       {match.plan && (
         <div className="row">
           <button className="btn grow" onClick={onReplan}>
-            ↻ Plan neu berechnen
+            <Icon name="refresh" /> Neu berechnen
           </button>
           <button className="btn grow" onClick={onEditPlan}>
-            ✎ Plan anpassen
+            <Icon name="edit" /> Anpassen
           </button>
         </div>
       )}
       <button className="btn btn-primary btn-xl" onClick={onStart}>
-        ▶ {st.half + 1}. Halbzeit anpfeifen
+        <Icon name="play" fill /> {st.half + 1}. Halbzeit anpfeifen
       </button>
     </div>
   );

@@ -1,5 +1,6 @@
 import { ReactNode, useEffect } from 'react';
 import { go } from './router';
+import { Icon } from './Icon';
 import { Logo } from './Logo';
 
 export function Header({
@@ -15,7 +16,7 @@ export function Header({
     <header className="topbar">
       {back !== undefined ? (
         <button className="iconbtn" onClick={() => go(back)} aria-label="Zurück">
-          ‹
+          <Icon name="back" />
         </button>
       ) : (
         <span className="topbar-logo">

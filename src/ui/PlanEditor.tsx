@@ -1,6 +1,7 @@
 import { uid } from '../domain/id';
 import { simulatePlan, sortEntries } from '../domain/plan';
 import { Id, Match, Plan, PlanEntry, Player } from '../domain/types';
+import { Icon } from './Icon';
 
 /** Plan vor dem Spiel / zur Halbzeit von Hand anpassen. */
 export function PlanEditor({
@@ -64,9 +65,9 @@ export function PlanEditor({
       {entries.map((e) => (
         <div className="card plan-entry" key={e.id}>
           <div className="row between">
-            <b>
-              {e.half + 1}. HZ · {e.atMin === 0 ? 'Beginn' : `${e.atMin}. Min`}
-            </b>
+            <span className="plan-time">
+              {e.half + 1}. HZ · {e.atMin === 0 ? 'Beginn' : `${e.atMin}′`}
+            </span>
             <span className="row">
               <button
                 className="btn btn-sm"
@@ -83,16 +84,16 @@ export function PlanEditor({
                 +1
               </button>
               <button className="btn btn-sm btn-ghost" onClick={() => setEntry(e.id, null)} aria-label="Zeitpunkt löschen">
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </span>
           </div>
           {e.gk && (
             <div className="swap-row">
-              <span className="tag">🧤 TW</span>
+              <span className="tag">TW</span>
               <PlayerSelect value={e.gk} onPick={(id) => setEntry(e.id, { gk: id })} />
               <button className="btn btn-sm btn-ghost" onClick={() => setEntry(e.id, { gk: undefined })}>
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
           )}
@@ -119,7 +120,7 @@ export function PlanEditor({
                 onClick={() => setEntry(e.id, { swaps: e.swaps.filter((_, j) => j !== i) })}
                 aria-label="Wechsel löschen"
               >
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
           ))}
@@ -129,7 +130,7 @@ export function PlanEditor({
               setEntry(e.id, { swaps: [...e.swaps, { inId: ids[0], outId: ids[1] ?? null }] })
             }
           >
-            ＋ Wechsel
+            <Icon name="plus" size={18} /> Wechsel
           </button>
         </div>
       ))}
@@ -146,7 +147,7 @@ export function PlanEditor({
           });
         }}
       >
-        ＋ Zeitpunkt
+        <Icon name="plus" /> Zeitpunkt
       </button>
       {match.format.halves > 1 && (
         <div className="row wrap">
@@ -158,13 +159,13 @@ export function PlanEditor({
                 onChange({ ...plan, entries: [...plan.entries, { id: uid(), half: h, atMin: h === 0 ? 5 : 0, swaps: [] }] })
               }
             >
-              ＋ {h + 1}. HZ
+              <Icon name="plus" size={18} /> {h + 1}. HZ
             </button>
           ))}
         </div>
       )}
       <div className="card">
-        <b>Geplante Spielzeit</b>
+        <span className="card-title">Geplante Spielzeit</span>
         <ul className="bars">
           {totals.map((t) => (
             <li key={t.id}>

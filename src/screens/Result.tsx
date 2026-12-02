@@ -3,6 +3,7 @@ import { formatDate, matchTitle, playerRows, scorerSummary, scoreText, shareText
 import { computeState } from '../domain/state';
 import { Match, ROLE_NAMES, Role } from '../domain/types';
 import { useStore } from '../store';
+import { BallIcon, Icon } from '../ui/Icon';
 import { Header } from '../ui/components';
 import { go } from '../ui/router';
 import { renderShareImage, shareFile, shareText } from '../ui/shareImage';
@@ -26,7 +27,7 @@ export function Result({ match }: { match: Match }) {
     <div className="screen">
       <Header title="Auswertung" back="" />
       <main className="content stack">
-        <div className="card center">
+        <div className="hero result-hero">
           <div className="muted">
             {formatDate(match.date)}
             {match.home === true ? ' · Heim' : match.home === false ? ' · Auswärts' : ''}
@@ -34,12 +35,19 @@ export function Result({ match }: { match: Match }) {
           <h2>{matchTitle(match, settings.teamName)}</h2>
           <div className="result-score">{scoreText(match, s)}</div>
           {scorers.length > 0 && (
-            <p>⚽ {scorers.map((x) => (x.goals > 1 ? `${x.name} (${x.goals})` : x.name)).join(', ')}</p>
+            <div className="scorers">
+              {scorers.map((x) => (
+                <span className="scorer" key={x.name}>
+                  <BallIcon size={18} /> {x.name}
+                  {x.goals > 1 && ` ×${x.goals}`}
+                </span>
+              ))}
+            </div>
           )}
         </div>
 
         <div className="card">
-          <h3>Spielzeit</h3>
+          <span className="card-title">Spielzeit</span>
           <ul className="bars">
             {rows.map((r) => {
               const roles = Object.entries(s.players[r.id].roleMs)
@@ -50,7 +58,7 @@ export function Result({ match }: { match: Match }) {
                 <li key={r.id} className="bar-li">
                   <span className="bar-name">
                     {r.name}
-                    {r.goals > 0 && ` ${'⚽'.repeat(r.goals)}`}
+                    {r.goals > 0 && ` · ${r.goals} ${r.goals > 1 ? 'Tore' : 'Tor'}`}
                   </span>
                   <span className="bar">
                     <span style={{ width: `${(r.min / max) * 100}%` }} />
@@ -64,7 +72,7 @@ export function Result({ match }: { match: Match }) {
         </div>
 
         <div className="card stack">
-          <h3>Teilen</h3>
+          <span className="card-title">Teilen</span>
           <label className="check">
             <input type="checkbox" checked={withTimes} onChange={(e) => setWithTimes(e.target.checked)} />
             Spielzeiten mit teilen
@@ -77,7 +85,7 @@ export function Result({ match }: { match: Match }) {
                 if (r === 'copied') flash('Text kopiert – in WhatsApp einfügen');
               }}
             >
-              💬 Als Text
+              <Icon name="text" /> Als Text
             </button>
             <button
               className="btn grow"
@@ -87,7 +95,7 @@ export function Result({ match }: { match: Match }) {
                 if (r === 'downloaded') flash('Bild gespeichert');
               }}
             >
-              🖼 Als Bild
+              <Icon name="image" /> Als Bild
             </button>
           </div>
           {msg && <p className="ok">{msg}</p>}
@@ -104,7 +112,7 @@ export function Result({ match }: { match: Match }) {
               go(`spiel/${match.id}`);
             }}
           >
-            ↶ Abpfiff zurücknehmen
+            <Icon name="undo" /> Abpfiff zurück
           </button>
           {confirmDel ? (
             <button

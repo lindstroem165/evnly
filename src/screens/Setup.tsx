@@ -14,6 +14,7 @@ import {
   Slot,
 } from '../domain/types';
 import { useStore } from '../store';
+import { Icon } from '../ui/Icon';
 import { Header, Seg, Stepper } from '../ui/components';
 import { FieldView } from '../ui/field';
 import { PlanEditor } from '../ui/PlanEditor';
@@ -62,12 +63,12 @@ export function Setup({ match }: { match: Match }) {
       <footer className="bottombar">
         {step > 0 && (
           <button className="btn" onClick={() => setStep(step - 1)}>
-            ‹ Zurück
+            <Icon name="back" /> Zurück
           </button>
         )}
         {step < 2 ? (
           <button className="btn btn-primary grow" onClick={() => setStep(step + 1)}>
-            Weiter ›
+            Weiter <Icon name="chevron" />
           </button>
         ) : (
           <button
@@ -77,7 +78,7 @@ export function Setup({ match }: { match: Match }) {
               go(`spiel/${match.id}`, true);
             }}
           >
-            Zum Spiel ▶
+            <Icon name="play" fill /> Zum Spiel
           </button>
         )}
       </footer>
@@ -149,7 +150,7 @@ function StepLineup({ match, save }: { match: Match; save: (p: Partial<Match>) =
             )
           }
         >
-          ✨ Automatisch
+          <Icon name="sparkle" size={20} /> Automatisch
         </button>
       </div>
       <FieldView
@@ -167,7 +168,11 @@ function StepLineup({ match, save }: { match: Match; save: (p: Partial<Match>) =
           );
         }}
       />
-      {bench.length > 0 && <h3>Bank ({bench.length})</h3>}
+      {bench.length > 0 && (
+        <h3 className="section-title">
+          Bank <small>{bench.length}</small>
+        </h3>
+      )}
       <div className="bench">
         {bench.map((id) => (
           <button
@@ -176,7 +181,7 @@ function StepLineup({ match, save }: { match: Match; save: (p: Partial<Match>) =
             onClick={() => tapBench(id)}
           >
             <span className="tile-name">{name(id)}</span>
-            <span className="tile-sub">{playersById[id].isGoalie ? '🧤' : ' '}</span>
+            <span className="tile-sub">{playersById[id].isGoalie ? 'Torwart' : ' '}</span>
           </button>
         ))}
       </div>
@@ -283,7 +288,7 @@ function StepPlan({ match, save }: { match: Match; save: (p: Partial<Match>) => 
             {Array.from({ length: match.format.halves }, (_, h) =>
               h === 0 ? null : (
                 <label className="field" key={h}>
-                  <span>🧤 Torwart {h + 1}. Halbzeit</span>
+                  <span>Torwart {h + 1}. Halbzeit</span>
                   <select
                     className="select"
                     value={config.goalies[h] ?? ''}
@@ -297,7 +302,7 @@ function StepPlan({ match, save }: { match: Match; save: (p: Partial<Match>) => 
                     {goalieOptions.map((id) => (
                       <option key={id} value={id}>
                         {playersById[id].name}
-                        {playersById[id].isGoalie ? ' 🧤' : ''}
+                        {playersById[id].isGoalie ? ' (TW)' : ''}
                       </option>
                     ))}
                   </select>
@@ -305,7 +310,7 @@ function StepPlan({ match, save }: { match: Match; save: (p: Partial<Match>) => 
               ),
             )}
             <button className="btn" onClick={() => build(config)}>
-              ↻ Plan neu berechnen
+              <Icon name="refresh" /> Plan neu berechnen
             </button>
           </div>
           {match.plan && (
@@ -356,7 +361,9 @@ function StepGame({
 
   return (
     <>
-      <h3>Wer ist da? ({present.size})</h3>
+      <h3 className="section-title">
+        Wer ist da? <small>{present.size} Kinder</small>
+      </h3>
       <div className="bench">
         {roster.map((p) => (
           <button key={p.id} className={`tile ${present.has(p.id) ? 'on' : 'off'}`} onClick={() => togglePresent(p.id)}>
@@ -394,7 +401,7 @@ function StepGame({
       </div>
 
       <div className="card stack">
-        <b>Spielformat</b>
+        <span className="card-title">Spielformat</span>
         {templates.length > 0 && (
           <div className="chips">
             {templates.map((t) => (
