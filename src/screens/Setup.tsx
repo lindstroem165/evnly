@@ -17,6 +17,7 @@ import { useStore } from '../store';
 import { Icon } from '../ui/Icon';
 import { Header, Seg, Stepper } from '../ui/components';
 import { FieldView } from '../ui/field';
+import { PasteImport } from '../ui/PasteImport';
 import { PlanEditor } from '../ui/PlanEditor';
 import { go } from '../ui/router';
 
@@ -345,13 +346,15 @@ function StepGame({
   selectedTemplate?: string;
 }) {
   const [tplName, setTplName] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const present = new Set(match.presentIds);
-  const togglePresent = (id: Id) => {
-    const next = present.has(id) ? match.presentIds.filter((x) => x !== id) : [...match.presentIds, id];
+  const setPresent = (next: Id[]) => {
     const lineup = { ...match.lineup };
     for (const s in lineup) if (lineup[s] && !next.includes(lineup[s]!)) lineup[s] = null;
     save({ presentIds: next, lineup, plan: null });
   };
+  const togglePresent = (id: Id) =>
+    setPresent(present.has(id) ? match.presentIds.filter((x) => x !== id) : [...match.presentIds, id]);
   const setFormat = (f: MatchFormat, formation?: string) => {
     let form = formation && formationSize(formation) === f.fieldPlayers ? formation : match.formation;
     if (formationSize(form) !== f.fieldPlayers) form = formationsFor(f.fieldPlayers)[0];
@@ -376,7 +379,11 @@ function StepGame({
         <button className="btn btn-sm" onClick={() => save({ presentIds: roster.map((p) => p.id), plan: null })}>
           Alle da
         </button>
+        <button className="btn btn-sm" onClick={() => setImporting(true)}>
+          <Icon name="list" size={20} /> Gemeldete einfügen
+        </button>
       </div>
+      <PasteImport mode="spiel" open={importing} onClose={() => setImporting(false)} onApply={setPresent} />
 
       <div className="card stack">
         <label className="field">

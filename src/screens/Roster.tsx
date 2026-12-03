@@ -4,6 +4,7 @@ import { FIELD_ROLES, Player, Role, ROLE_NAMES } from '../domain/types';
 import { useStore } from '../store';
 import { Icon } from '../ui/Icon';
 import { Header, Sheet } from '../ui/components';
+import { PasteImport } from '../ui/PasteImport';
 
 const empty = (): Player => ({ id: uid(), name: '', roles: [], isGoalie: false, createdAt: Date.now() });
 
@@ -12,6 +13,7 @@ export function Roster() {
   const [edit, setEdit] = useState<Player | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [importing, setImporting] = useState(false);
   const list = players
     .filter((p) => !p.archived)
     .sort((a, b) => (a.number ?? 999) - (b.number ?? 999) || a.name.localeCompare(b.name));
@@ -41,6 +43,9 @@ export function Roster() {
         <button className="btn btn-primary btn-xl" onClick={() => open(null)}>
           <Icon name="plus" /> Kind hinzufügen
         </button>
+        <button className="btn" onClick={() => setImporting(true)}>
+          <Icon name="list" /> Liste einfügen (z. B. aus DFBnet)
+        </button>
         {list.length === 0 && <p className="muted">Noch niemand im Kader.</p>}
         <ul className="list">
           {list.map((p) => (
@@ -61,6 +66,8 @@ export function Roster() {
           ))}
         </ul>
       </main>
+
+      <PasteImport mode="kader" open={importing} onClose={() => setImporting(false)} />
 
       <Sheet open={!!edit} onClose={() => setEdit(null)} title={isNew ? 'Neues Kind' : 'Bearbeiten'}>
         {edit && (
